@@ -1,0 +1,61 @@
+x-gcloud: &gcloud
+  image: gcr.io/google.com/cloudsdktool/google-cloud-cli:594.0.0-emulators
+  environment:
+    CLOUDSDK_CORE_DISABLE_USAGE_REPORTING: "true"
+    CLOUDSDK_COMPONENT_MANAGER_DISABLE_UPDATE_CHECK: "true"
+
+services:
+  pubsub:
+    <<: *gcloud
+    command: gcloud beta emulators pubsub start --project=demo-meter-import --host-port=0.0.0.0:8085
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8085/"]
+      interval: 2s
+      timeout: 3s
+      retries: 45
+  firestore:
+    <<: *gcloud
+    command: gcloud beta emulators firestore start --project=demo-meter-import --host-port=0.0.0.0:8080
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/"]
+      interval: 2s
+      timeout: 3s
+      retries: 45
+  storage:
+    image: docker.io/fsouza/fake-gcs-server:1.56.1
+    command: >-
+      -scheme http -backend memory -external-url http://storage:4443
+      -event.pubsub-project-id demo-meter-import -event.pubsub-topic finalized
+      -event.bucket meter-readings-local -event.object-prefix incoming/ -event.list finalize
+    environment:
+      PUBSUB_EMULATOR_HOST: pubsub:8085
+    depends_on:
+      pubsub:
+        condition: service_healthy
+  warehouse:
+    image: ghcr.io/goccy/bigquery-emulator:0.8.1
+    command: ["--project=demo-meter-import", "--dataset=usage"]
+    environment:
+      STORAGE_EMULATOR_HOST: http://storage:4443
+  worker:
+    build: .
+    environment:
+      PORT: "8087"
+      PUBSUB_EMULATOR_HOST: pubsub:8085
+      FIRESTORE_EMULATOR_HOST: firestore:8080
+    depends_on:
+      firestore:
+        condition: service_healthy
+      storage:
+        condition: service_started
+      warehouse:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://localhost:8087/healthz', timeout=2)"]
+      interval: 2s
+      timeout: 3s
+      retries: 45
+
+networks:
+  default:
+    internal: true

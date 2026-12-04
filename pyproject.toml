@@ -1,0 +1,23 @@
+[project]
+name = "gcp-meter-import"
+version = "0.1.0"
+description = "Import daily meter readings using local Google Cloud service emulators."
+requires-python = ">=3.13,<3.14"
+dependencies = [
+  "flask>=3,<4",
+  "google-cloud-bigquery>=3,<4",
+  "google-cloud-firestore>=2,<3",
+  "google-cloud-pubsub>=2,<3",
+  "google-cloud-storage>=3,<4",
+  "gunicorn>=23",
+]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.12"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests/unit"]
+pythonpath = ["."]
+
+[tool.ruff.lint]
+extend-select = ["I"]
